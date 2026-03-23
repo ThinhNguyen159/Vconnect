@@ -1,0 +1,231 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (UID)
+    // Fields:
+    //   - uid: string (required) - The unique identifier for the user.
+    //   - email: string (required, email format) - The user's email address.
+    //   - role: string (required, 'brand' | 'creator' | 'admin') - The role of the user.
+    //   - displayName: string (required) - The user's full name.
+    //   - createdAt: string (required, ISO 8601) - When the user was created.
+    //   - phoneNumber: string (optional) - The user's phone number.
+    //   - companyName: string (optional, for brands) - The brand's company name.
+    //   - socialHandle: string (optional, for creators) - The creator's social media handle.
+    //   - remuneration: string (optional, for creators) - The creator's requested remuneration.
+    //
+    // Collection: campaigns
+    // Document ID: campaignId
+    // Fields:
+    //   - id: string (required) - Unique ID for the campaign.
+    //   - title: string (required) - Title of the campaign.
+    //   - industry: string (optional) - Industry category.
+    //   - tag: string (optional) - Display tag (e.g., 'Hot Choice').
+    //   - count: number (optional) - Some count metric.
+    //   - date: string (optional) - Display date or deadline.
+    //   - startDate: string (optional) - Campaign start date.
+    //   - endDate: string (optional) - Campaign end date.
+    //   - img: string (optional, URL) - Main campaign image.
+    //   - images: list (optional, list of URLs) - Additional images.
+    //   - description: string (optional) - Detailed description.
+    //   - platforms: list (optional) - Targeted social platforms.
+    //   - minFollowers: number (optional) - Minimum followers required.
+    //   - minEngagement: number (optional) - Minimum engagement rate.
+    //   - location: list (optional) - Targeted locations.
+    //   - requirements: list (optional) - List of requirements.
+    //   - rewardType: string (optional, 'Cash' | 'Product' | 'Voucher') - Type of reward.
+    //   - tasks: list (optional) - List of tasks for creators.
+    //   - budget: string (optional) - Budget range string.
+    //   - budgetPerKoc: number (optional) - Budget per KOC.
+    //   - expectedKocs: number (optional) - Number of KOCs expected.
+    //   - status: string (required, 'active' | 'past' | 'upcoming') - Current status.
+    //   - registeredCreators: number (optional) - Count of registered creators.
+    //   - approvedCreators: number (optional) - Count of approved creators.
+    //   - authorId: string (required, UID) - The UID of the brand that created this campaign.
+    //
+    // Collection: creators
+    // Document ID: creatorId (UID)
+    // Fields:
+    //   - id: string (required) - Same as UID.
+    //   - name: string (required) - Creator's name.
+    //   - handle: string (required) - Social media handle.
+    //   - avatar: string (optional, URL) - Profile picture.
+    //   - category: string (optional) - Content category.
+    //   - followers: string (optional) - Follower count string.
+    //   - engagement: string (optional) - Engagement rate string.
+    //   - platform: string (required, 'TikTok' | 'Instagram' | 'Facebook' | 'YouTube') - Primary platform.
+    //   - location: string (optional) - Creator's location.
+    //   - bio: string (optional) - Short bio.
+    //   - tags: list (optional) - Interest tags.
+    //   - isFeatured: bool (optional) - Whether the creator is featured.
+    //   - createdAt: string (optional, ISO 8601) - When the profile was created.
+    //
+    // Collection: siteConfig
+    // Document ID: configId (e.g., 'main')
+    // Fields:
+    //   - id: string (required)
+    //   - heroTitle: string (required)
+    //   - heroSubtitle: string (required)
+    //   - heroImage: string (optional)
+    //   - aboutTitle: string (optional)
+    //   - aboutContent: string (optional)
+    //   - contactEmail: string (optional)
+    //   - updatedAt: timestamp (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (request.auth.token.email.lower() in ["thinh.nd159@gmail.com", "thinh.nd159159@gmail.com"] ||
+         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'));
+    }
+
+    function isBrand() {
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'brand';
+    }
+
+    function isCreator() {
+      return isAuthenticated() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'creator';
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string && (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function validOptionalString(field, maxLen) {
+      return !(field in request.resource.data) || (request.resource.data[field] is string && request.resource.data[field].size() <= maxLen);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserProfile(data) {
+      return hasRequiredFields(['uid', 'email', 'role', 'displayName', 'createdAt']) &&
+             hasOnlyAllowedFields(['uid', 'email', 'role', 'displayName', 'createdAt', 'phoneNumber', 'companyName', 'socialHandle', 'remuneration']) &&
+             data.uid == request.auth.uid &&
+             data.email == request.auth.token.email &&
+             isValidEmail(data.email) &&
+             data.role in ['brand', 'creator', 'admin'] &&
+             data.displayName is string && data.displayName.size() > 0 && data.displayName.size() < 100 &&
+             validOptionalString('phoneNumber', 20) &&
+             validOptionalString('companyName', 100) &&
+             validOptionalString('socialHandle', 100) &&
+             validOptionalString('remuneration', 100);
+    }
+
+    function isValidCampaign(data) {
+      return hasRequiredFields(['id', 'title', 'status', 'authorId']) &&
+             hasOnlyAllowedFields(['id', 'title', 'industry', 'tag', 'count', 'date', 'startDate', 'endDate', 'img', 'images', 'description', 'platforms', 'minFollowers', 'minEngagement', 'location', 'requirements', 'rewardType', 'tasks', 'budget', 'budgetPerKoc', 'expectedKocs', 'status', 'registeredCreators', 'approvedCreators', 'authorId']) &&
+             data.id is string && data.id.size() < 100 &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
+             data.status in ['active', 'past', 'upcoming'] &&
+             data.authorId is string &&
+             validOptionalString('industry', 100) &&
+             validOptionalString('tag', 50) &&
+             validOptionalString('date', 50) &&
+             validOptionalString('startDate', 50) &&
+             validOptionalString('endDate', 50) &&
+             (data.img == null || (isValidUrl(data.img) && data.img.size() < 1000)) &&
+             (data.description == null || data.description.size() < 5000) &&
+             (data.budget == null || data.budget.size() < 100) &&
+             (data.count == null || data.count >= 0) &&
+             (data.registeredCreators == null || data.registeredCreators >= 0) &&
+             (data.approvedCreators == null || data.approvedCreators >= 0) &&
+             (data.rewardType == null || data.rewardType in ['Cash', 'Product', 'Voucher']) &&
+             (data.minFollowers == null || data.minFollowers >= 0) &&
+             (data.minEngagement == null || data.minEngagement >= 0) &&
+             (data.budgetPerKoc == null || data.budgetPerKoc >= 0) &&
+             (data.expectedKocs == null || data.expectedKocs >= 0) &&
+             (data.platforms == null || (data.platforms is list && data.platforms.size() <= 10)) &&
+             (data.location == null || (data.location is list && data.location.size() <= 10)) &&
+             (data.requirements == null || (data.requirements is list && data.requirements.size() <= 20)) &&
+             (data.tasks == null || (data.tasks is list && data.tasks.size() <= 20)) &&
+             (data.images == null || (data.images is list && data.images.size() <= 10));
+    }
+
+    function isValidCreator(data) {
+      return hasRequiredFields(['id', 'name', 'handle', 'platform']) &&
+             hasOnlyAllowedFields(['id', 'name', 'handle', 'avatar', 'category', 'followers', 'engagement', 'platform', 'location', 'bio', 'tags', 'isFeatured', 'createdAt']) &&
+             data.id is string && data.id.size() < 100 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.handle is string && data.handle.size() > 0 && data.handle.size() < 100 &&
+             data.platform in ['TikTok', 'Instagram', 'Facebook', 'YouTube'] &&
+             (data.avatar == null || (isValidUrl(data.avatar) && data.avatar.size() < 1000)) &&
+             (data.bio == null || data.bio.size() < 2000) &&
+             validOptionalString('category', 100) &&
+             validOptionalString('followers', 50) &&
+             validOptionalString('engagement', 50) &&
+             validOptionalString('location', 100) &&
+             (data.tags == null || (data.tags is list && data.tags.size() <= 20));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserProfile(request.resource.data) && 
+                      request.resource.data.role == resource.data.role; // Role cannot be changed by user
+    }
+
+    match /campaigns/{campaignId} {
+      allow read: if true;
+      allow create: if (isBrand() || isAdmin()) && 
+                      isValidCampaign(request.resource.data) &&
+                      request.resource.data.authorId == request.auth.uid;
+      allow update: if isAuthenticated() && 
+                      (resource.data.authorId == request.auth.uid || isAdmin()) &&
+                      isValidCampaign(request.resource.data) &&
+                      request.resource.data.authorId == resource.data.authorId; // authorId immutable
+      allow delete: if isAuthenticated() && (resource.data.authorId == request.auth.uid || isAdmin());
+    }
+
+    match /creators/{creatorId} {
+      allow read: if true;
+      allow create: if (isOwner(creatorId) && isCreator() && isValidCreator(request.resource.data)) || (isAdmin() && isValidCreator(request.resource.data));
+      allow update: if (isOwner(creatorId) && isValidCreator(request.resource.data)) || (isAdmin() && isValidCreator(request.resource.data));
+      allow delete: if isOwner(creatorId) || isAdmin();
+    }
+
+    match /siteConfig/{configId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

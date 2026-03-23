@@ -1,0 +1,140 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile information for both brands and creators.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique identifier for the user." },
+        "email": { "type": "string", "format": "email", "description": "The user's email address." },
+        "role": { "type": "string", "enum": ["brand", "creator", "admin"], "description": "The role of the user." },
+        "displayName": { "type": "string", "description": "The user's full name." },
+        "phoneNumber": { "type": "string", "description": "The user's phone number." },
+        "companyName": { "type": "string", "description": "The brand's company name." },
+        "socialHandle": { "type": "string", "description": "The creator's social media handle." },
+        "remuneration": { "type": "string", "description": "The creator's requested remuneration." }
+      },
+      "required": ["uid", "email", "role", "displayName"]
+    },
+    "Campaign": {
+      "title": "Campaign",
+      "description": "A marketing campaign created by a brand.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "industry": { "type": "string" },
+        "tag": { "type": "string" },
+        "count": { "type": "number" },
+        "date": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "img": { "type": "string" },
+        "images": { "type": "array", "items": { "type": "string" } },
+        "description": { "type": "string" },
+        "platforms": { "type": "array", "items": { "type": "string" } },
+        "minFollowers": { "type": "number" },
+        "minEngagement": { "type": "number" },
+        "location": { "type": "array", "items": { "type": "string" } },
+        "requirements": { "type": "array", "items": { "type": "string" } },
+        "rewardType": { "type": "string", "enum": ["Cash", "Product", "Voucher"] },
+        "tasks": { "type": "array", "items": { "type": "object" } },
+        "budget": { "type": "string" },
+        "budgetPerKoc": { "type": "number" },
+        "expectedKocs": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "past", "upcoming"] },
+        "registeredCreators": { "type": "number" },
+        "approvedCreators": { "type": "number" },
+        "authorId": { "type": "string", "description": "The UID of the brand that created this campaign." }
+      },
+      "required": ["id", "title", "status", "authorId"]
+    },
+    "Creator": {
+      "title": "Creator",
+      "description": "Public profile of a creator.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "handle": { "type": "string" },
+        "avatar": { "type": "string" },
+        "category": { "type": "string" },
+        "followers": { "type": "string" },
+        "engagement": { "type": "string" },
+        "platform": { "type": "string", "enum": ["TikTok", "Instagram", "Facebook", "YouTube"] },
+        "location": { "type": "string" },
+        "bio": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "isFeatured": { "type": "boolean" }
+      },
+      "required": ["id", "name", "handle", "platform"]
+    },
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "CMS configuration for website content.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "heroTitle": { "type": "string" },
+        "heroSubtitle": { "type": "string" },
+        "heroImage": { "type": "string" },
+        "aboutTitle": { "type": "string" },
+        "aboutContent": { "type": "string" },
+        "contactEmail": { "type": "string" },
+        "benefits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": { "type": "string" },
+              "description": { "type": "string" },
+              "image": { "type": "string" }
+            }
+          }
+        },
+        "testimonials": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "role": { "type": "string" },
+              "content": { "type": "string" },
+              "avatar": { "type": "string" }
+            }
+          }
+        },
+        "partners": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "logo": { "type": "string" }
+            }
+          }
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "heroTitle", "heroSubtitle"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profiles."
+    },
+    "/campaigns/{campaignId}": {
+      "schema": "Campaign",
+      "description": "Campaign documents."
+    },
+    "/creators/{creatorId}": {
+      "schema": "Creator",
+      "description": "Public creator profiles."
+    },
+    "/siteConfig/{configId}": {
+      "schema": "SiteConfig",
+      "description": "Website content configuration."
+    }
+  }
+}
